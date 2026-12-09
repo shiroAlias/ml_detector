@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ИИ-детектор родинок</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tensorflow/4.22.0/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; padding: 40px; background: #f0f8ff; }
+        #image-container img { max-width: 300px; margin: 20px; border-radius: 10px; border: 2px solid #ccc; }
+        .result-bar { display: inline-block; padding: 8px 14px; margin: 6px; border-radius: 6px; background: #e0e0e0; }
+        #status { margin-top: 15px; color: #555; font-style: italic; }
+        #error { margin-top: 15px; color: #b00020; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>🔬 ИИ-детектор родинок</h1>
+    <p>Загрузите фото родинки — нейросеть оценит, выглядит ли она обычно или требует внимания.</p>
+
+    <input type="file" id="file-input" accept="image/*">
+    <br>
+    <div id="image-container"></div>
+    <button onclick="predict()" id="predict-btn" style="display:none; padding: 10px 20px; font-size: 1.1em; cursor: pointer;">Анализировать</button>
+
+    <div id="status">Загрузка модели...</div>
+    <div id="error"></div>
+    <div id="label-container" style="margin-top: 20px; font-size: 1.2em;"></div>
+
+    <script>
+        let model = null;
+        let modelReady = false;
+        
+        // Ищем файлы модели в этой же папке
+        const URL = "./"; 
+
+        const statusEl = document.getElementById('status');
+        const errorEl = document.getElementById('error');
+
+        async function loadModel() {
+            try {
+                const modelURL = URL + "model.json";
+                const metadataURL = URL + "metadata.json";
+                model = await tmImage.load(modelURL, metadataURL);
+                modelReady = true;
+                statusEl.textContent = 'Модель загружена! Можно выбирать фото.';
+            } catch (e) {
+                errorEl.textContent = 'Ошибка загрузки: ' + e.message + '. Проверь, что файлы model.json и metadata.json лежат в одной папке с index.html.';
+                statusEl.textContent = '';
+            }
+        }
+        loadModel();
+
+        document.getElementById('file-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            errorEl.textContent = '';
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.src = event.target.result;
+                img.onload = function() {
+                    const container = document.getElementById('image-container');
+                    container.innerHTML = '';
+                    container.appendChild(img);
+                    document.getElementById('predict-btn').style.display = 'inline-block';
+                    document.getElementById('label-container').innerHTML = '';
+                    statusEl.textContent = modelReady ? 'Фото загружено. Нажми «Анализировать».' : 'Модель грузится...';
+                };
+            };
+            reader.readAsDataURL(file);
+        });
+
+        async function predict() {
+            errorEl.textContent = '';
+            const img = document.querySelector('#image-container img');
+            if (!img || !modelReady) return;
+
+            document.getElementById('predict-btn').disabled = true;
+            statusEl.textContent = 'Анализируем...';
+            
+            try {
+                const prediction = await model.predict(img);
+                const labelContainer = document.getElementById('label-container');
+                labelContainer.innerHTML = '<h3>Результат:</h3>';
+                for (let i = 0; i < prediction.length; i++) {
+                    const text = prediction[i].className + ": " + (prediction[i].probability * 100).toFixed(1) + "%";
+                    const div = document.createElement('div');
+                    div.className = 'result-bar';
+                    div.textContent = text;
+                    labelContainer.appendChild(div);
+                }
+                statusEl.textContent = 'Готово.';
+            } catch (e) {
+                errorEl.textContent = 'Ошибка анализа: ' + e.message;
+            } finally {
+                document.getElementById('predict-btn').disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
